@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Employee Tracker - Department Charts</title>
+  <meta name="description" content="Employee Tracker with department-based dashboard charts (Chart.js), Emp Details CRUD, and SPA-style navigation." />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      margin: 0;
+      background: #f3f4f6;
+      color: #111827;
+    }
+    header {
+      background: #0ea5e9;
+      color: white;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 2px 8px rgba(2,6,23,0.08);
+    }
+    header h1 { margin: 0; font-size: 1.25rem; letter-spacing: .6px; }
+    nav button {
+      background: transparent; border: none; color: #fff; margin-left: 10px; cursor: pointer;
+      padding: 6px 10px; border-radius: 6px; font-weight: 600;
+    }
+    nav button.active { background: rgba(255,255,255,0.12); }
+    main { max-width: 1200px; margin: 20px auto; display: flex; gap: 20px; padding: 0 16px; }
+    aside {
+      width: 220px; background: #fff; border-radius: 10px; padding: 12px; box-shadow: 0 4px 14px rgba(2,6,23,0.06);
+    }
+    aside button { width: 100%; text-align: left; padding: 10px; border-radius: 8px; border: none; background: transparent; cursor: pointer; font-weight: 600; }
+    aside button.active, aside button:hover { background: #eef2ff; }
+    section {
+      flex: 1; background: #fff; border-radius: 10px; padding: 18px; box-shadow: 0 4px 14px rgba(2,6,23,0.06);
+      min-height: 480px;
+    }
+    h2 { margin-top: 0; }
+    .stats { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
+    .card { background:#f0f9ff; padding:14px; border-radius:8px; flex:1 1 180px; text-align:center; font-weight:700; color:#0369a1; }
+    .charts { display:flex; gap:16px; flex-wrap:wrap; }
+    .chart-card { flex:1 1 420px; background:#fffafa; padding:12px; border-radius:8px; border:1px solid #f3f4f6; }
+    form { display:grid; gap:10px; max-width:480px; margin-bottom:18px; }
+    label { font-size:13px; font-weight:600; color:#374151; }
+    input[type="text"], input[type="email"], textarea, select {
+      padding:8px 10px; border-radius:8px; border:1px solid #e5e7eb; width:100%; font-size:14px;
+    }
+    textarea { min-height:70px; resize:vertical; }
+    .form-actions { display:flex; gap:10px; margin-top:6px; }
+    button.btn { padding:8px 12px; border-radius:8px; border:none; cursor:pointer; font-weight:700; }
+    button.save { background:#10b981; color:white; }
+    button.cancel { background:#f3f4f6; color:#111827; }
+    table { width:100%; border-collapse:collapse; margin-top:12px; }
+    th,td { text-align:left; padding:10px; border-bottom:1px solid #eef2ff; font-size:14px; }
+    th { color:#374151; font-weight:700; background:#fbfdff; }
+    .action { padding:6px 8px; border-radius:6px; border:none; cursor:pointer; font-weight:700; }
+    .action.edit { background:#3b82f6; color:white; }
+    .action.delete { background:#ef4444; color:white; }
+    footer { text-align:center; padding:16px; color:#6b7280; font-size:13px; }
+    .small { font-size:13px; color:#6b7280; margin-top:6px; }
+    @media (max-width: 900px) {
+      main { flex-direction:column; padding: 0 12px; }
+      aside { width:100%; display:flex; gap:8px; overflow:auto; }
+      aside button { flex:0 0 auto; white-space:nowrap; }
+      .charts { flex-direction:column; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>EMPLOYEE TRACKER</h1>
+    <nav>
+      <button data-section="dashboard" class="active">Dashboard</button>
+      <button data-section="details">Emp Details</button>
+      <button data-section="attendance">Attendance</button>
+      <button data-section="leave">Leave</button>
+      <button data-section="salary">Salary</button>
+    </nav>
+  </header>
+
+  <main>
+    <aside>
+      <button data-section="details" class="active">Emp Details</button>
+      <button data-section="attendance">Emp Attendance</button>
+      <button data-section="leave">Emp Leave</button>
+      <button data-section="salary">Emp Salary</button>
+      <button data-section="dashboard">Dashboard</button>
+      <div class="small">Project Tags: Employee Tracker • HR • Dashboard • Department</div>
+    </aside>
+
+    <section id="content">
+      <!-- Dynamic content injected here -->
+    </section>
+  </main>
+
+  <footer>Built with plain HTML, CSS & JS • Charts via Chart.js</footer>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <script>
+    /***********************
+     * App State & Helpers *
+     ***********************/
+    const content = document.getElementById('content');
+    const navButtons = document.querySelectorAll('nav button');
+    const sideButtons = document.querySelectorAll('aside button');
+
+    // Starter departments list (can be extended via "Other")
+    const DEFAULT_DEPARTMENTS = ['HR','Tech','Finance','Sales','Support'];
+
+    // Load employees from localStorage or sample data
+    let employees = JSON.parse(localStorage.getItem('employees_v2')) || [
+      { id:'E001', name:'Alice Johnson', email:'alice@example.com', phone:'555-1234', address:'12 Maple Ave', department:'HR', status:'Active' },
+      { id:'E002', name:'Bob Patel', email:'bob@example.com', phone:'555-9876', address:'34 Oak St', department:'Tech', status:'Active' },
+      { id:'E003', name:'Cathy Liu', email:'cathy@example.com', phone:'555-2222', address:'7 Pine Rd', department:'Finance', status:'On Leave' }
+    ];
+
+    // Charts instances (created once on dashboard render)
+    let barChart = null;
+    let pieChart = null;
+
+    // Utilities
+    function saveEmployees() {
+      localStorage.setItem('employees_v2', JSON.stringify(employees));
+    }
+
+    function uniqueDepartments() {
+      // merge defaults + any departments present in employees
+      const set = new Set(DEFAULT_DEPARTMENTS);
+      employees.forEach(e => { if (e.department) set.add(e.department); });
+      return Array.from(set);
+    }
+
+    function computeDepartmentCounts() {
+      const counts = {};
+      uniqueDepartments().forEach(d => counts[d] = 0);
+      employees.forEach(e => {
+        const d = e.department || 'Unassigned';
+        if (!(d in counts)) counts[d] = 0;
+        counts[d] += 1;
+      });
+      return counts;
+    }
+
+    function computeStatusCounts() {
+      const counts = { 'Active':0, 'On Leave':0, 'Resigned':0 };
+      employees.forEach(e => {
+        const s = e.status || 'Active';
+        if (!(s in counts)) counts[s] = 0;
+        counts[s] += 1;
+      });
+      return counts;
+    }
+
+    function updateDashboardCards() {
+      // Update total card(s) — re-render dashboard content uses employees.length directly
+      // This function kept for clarity if you later want to animate or modify cards
+    }
+
+    /*************************
+     * Dashboard: charts UI  *
+     *************************/
+    function renderDashboard() {
+      updateActive('dashboard');
+      const deptCounts = computeDepartmentCounts();
+      const statusCounts = computeStatusCounts();
+
+      content.innerHTML = `
+        <h2>Dashboard</h2>
+        <div class="stats">
+          <div class="card">Total Employees: ${employees.length}</div>
+          <div class="card">Active: ${statusCounts['Active'] || 0}</div>
+          <div class="card">On Leave: ${statusCounts['On Leave'] || 0}</div>
+        </div>
+
+        <div class="charts">
+          <div class="chart-card">
+            <h3 style="margin:0 0 10px 0">Employees per Department</h3>
+            <canvas id="deptBar" width="400" height="220"></canvas>
+          </div>
+
+          <div class="chart-card">
+            <h3 style="margin:0 0 10px 0">Status Distribution</h3>
+            <canvas id="statusPie" width="400" height="220"></canvas>
+          </div>
+        </div>
+      `;
+
+      // Build or update charts
+      const barCtx = document.getElementById('deptBar').getContext('2d');
+      const pieCtx = document.getElementById('statusPie').getContext('2d');
+
+      const deptLabels = Object.keys(deptCounts);
+      const deptValues = Object.values(deptCounts);
+
+      const statusLabels = Object.keys(statusCounts);
+      const statusValues = Object.values(statusCounts);
+
+      // If charts exist, update data and call update(), else create them
+      if (barChart) {
+        barChart.data.labels = deptLabels;
+        barChart.data.datasets[0].data = deptValues;
+        barChart.update();
+      } else {
+        barChart = new Chart(barCtx, {
+          type: 'bar',
+          data: {
+            labels: deptLabels,
+            datasets: [{
+              label: 'Employees',
+              data: deptValues,
+              backgroundColor: deptLabels.map((_, i) => `hsl(${(i*55) % 360} 75% 55%)`)
+            }]
+          },
+          options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, precision:0 } } }
+        });
+      }
+
+      if (pieChart) {
+        pieChart.data.labels = statusLabels;
+        pieChart.data.datasets[0].data = statusValues;
+        pieChart.update();
+      } else {
+        pieChart = new Chart(pieCtx, {
+          type: 'pie',
+          data: {
+            labels: statusLabels,
+            datasets: [{
+              data: statusValues,
+              backgroundColor: ['#10b981','#f59e0b','#ef4444'] // Active, On Leave, Resigned
+            }]
+          },
+          options: { responsive: true }
+        });
+      }
+    }
+
+    /*************************
+     * Emp Details UI & CRUD *
+     *************************/
+    let editIndex = -1;
+
+    function renderEmpDetails() {
+      updateActive('details');
+      const departments = uniqueDepartments();
+
+      content.innerHTML = `
+        <h2>Emp Details</h2>
+
+        <form id="empForm">
+          <label>Employee ID</label>
+          <input type="text" id="empId" required placeholder="E123" />
+
+          <label>Name</label>
+          <input type="text" id="empName" required placeholder="John Doe" />
+
+          <label>Email</label>
+          <input type="email" id="empEmail" placeholder="john@example.com" />
+
+          <label>Phone</label>
+          <input type="text" id="empPhone" placeholder="(123) 456-7890" />
+
+          <label>Department</label>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <select id="empDept" style="flex:1;">
+              ${departments.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('')}
+              <option value="__other__">Other...</option>
+            </select>
+            <input id="empDeptOther" type="text" placeholder="New dept (if Other)" style="display:none;flex:1;" />
+          </div>
+
+          <label>Status</label>
+          <select id="empStatus">
+            <option>Active</option>
+            <option>On Leave</option>
+            <option>Resigned</option>
+          </select>
+
+          <label>Address</label>
+          <textarea id="empAddress" placeholder="Street, City, ..."></textarea>
+
+          <div class="form-actions">
+            <button type="submit" class="btn save">Save</button>
+            <button type="button" id="cancelEdit" class="btn cancel">Cancel</button>
+          </div>
+        </form>
+
+        <table id="empTable">
+          <thead><tr><th>ID</th><th>Name</th><th>Department</th><th>Status</th><th>Phone</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${employees.map((e,i) => `
+              <tr>
+                <td>${escapeHtml(e.id)}</td>
+                <td>${escapeHtml(e.name)}</td>
+                <td>${escapeHtml(e.department || '')}</td>
+                <td>${escapeHtml(e.status || '')}</td>
+                <td>${escapeHtml(e.phone || '')}</td>
+                <td>
+                  <button class="action edit" data-i="${i}">Edit</button>
+                  <button class="action delete" data-i="${i}">Delete</button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+
+      // Form handlers
+      const empForm = document.getElementById('empForm');
+      const empDept = document.getElementById('empDept');
+      const empDeptOther = document.getElementById('empDeptOther');
+      empDept.addEventListener('change', () => {
+        if (empDept.value === '__other__') {
+          empDeptOther.style.display = 'block';
+          empDeptOther.focus();
+        } else {
+          empDeptOther.value = '';
+          empDeptOther.style.display = 'none';
+        }
+      });
+
+      document.getElementById('cancelEdit').addEventListener('click', () => {
+        editIndex = -1;
+        empForm.reset();
+        empDeptOther.style.display = 'none';
+      });
+
+      empForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = document.getElementById('empId').value.trim();
+        const name = document.getElementById('empName').value.trim();
+        const email = document.getElementById('empEmail').value.trim();
+        const phone = document.getElementById('empPhone').value.trim();
+        const deptSel = document.getElementById('empDept').value;
+        const deptOtherVal = document.getElementById('empDeptOther').value.trim();
+        const department = deptSel === '__other__' ? (deptOtherVal || 'Unassigned') : deptSel;
+        const status = document.getElementById('empStatus').value;
+        const address = document.getElementById('empAddress').value.trim();
+
+        if (!id || !name) { alert('Employee ID and Name are required.'); return; }
+
+        // Prevent duplicate ID when adding new or editing to an ID already used by someone else
+        const existingIndex = employees.findIndex((x, idx) => x.id === id && idx !== editIndex);
+        if (existingIndex !== -1) { alert('Duplicate Employee ID.'); return; }
+
+        const empObj = { id, name, email, phone, address, department, status };
+
+        if (editIndex >= 0) {
+          employees[editIndex] = empObj;
+          editIndex = -1;
+        } else {
+          employees.push(empObj);
+        }
+        saveEmployees();
+        // Re-render table and dashboard
+        renderEmpDetails();
+        renderDashboard(); // update charts & cards
+      });
+
+      // Attach edit/delete row button handlers (delegated)
+      document.querySelectorAll('#empTable .edit').forEach(btn => {
+        btn.addEventListener('click', (ev) => {
+          const i = Number(btn.dataset.i);
+          startEdit(i);
+        });
+      });
+      document.querySelectorAll('#empTable .delete').forEach(btn => {
+        btn.addEventListener('click', (ev) => {
+          const i = Number(btn.dataset.i);
+          if (!confirm('Delete this employee?')) return;
+          employees.splice(i,1);
+          saveEmployees();
+          renderEmpDetails();
+          renderDashboard();
+        });
+      });
+    }
+
+    function startEdit(i) {
+      editIndex = i;
+      const e = employees[i];
+      // render form and populate fields
+      renderEmpDetails(); // ensure form exists
+      document.getElementById('empId').value = e.id;
+      document.getElementById('empName').value = e.name;
+      document.getElementById('empEmail').value = e.email || '';
+      document.getElementById('empPhone').value = e.phone || '';
+      const empDeptSel = document.getElementById('empDept');
+      const deptOtherInput = document.getElementById('empDeptOther');
+
+      // If department exists as option, select it; else select other and populate input
+      const deptExists = Array.from(empDeptSel.options).some(opt => opt.value === (e.department || ''));
+      if (deptExists) {
+        empDeptSel.value = e.department || empDeptSel.options[0].value;
+        deptOtherInput.style.display = 'none';
+      } else {
+        empDeptSel.value = '__other__';
+        deptOtherInput.style.display = 'block';
+        deptOtherInput.value = e.department || '';
+      }
+      document.getElementById('empStatus').value = e.status || 'Active';
+      document.getElementById('empAddress').value = e.address || '';
+      // focus name
+      document.getElementById('empName').focus();
+    }
+
+    /***********************
+     * Simple Router & Init *
+     ***********************/
+    function updateActive(section) {
+      navButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.section === section));
+      sideButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.section === section));
+    }
+
+    function showSection(section) {
+      if (section === 'dashboard') renderDashboard();
+      else if (section === 'details') renderEmpDetails();
+      else {
+        updateActive(section);
+        content.innerHTML = `<h2>${capitalize(section)}</h2><p style="color:#6b7280">The ${section} module will be implemented soon.</p>`;
+      }
+    }
+
+    // Attach nav events
+    [...navButtons, ...sideButtons].forEach(btn => {
+      btn.addEventListener('click', () => showSection(btn.dataset.section));
+    });
+
+    function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+    // Escape helper for safe insertion into HTML
+    function escapeHtml(str) {
+      if (!str && str !== 0) return '';
+      return String(str).replace(/[&<>"']/g, function(m){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]); });
+    }
+
+    // Initial render: Dashboard
+    renderDashboard();
+
+    // Keep charts in sync if page first shows details and user modifies data there:
+    // We also call renderDashboard after any CRUD operation above.
+
+  </script>
+</body>
+</html>
